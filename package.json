@@ -11,7 +11,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:translations": "node scripts/check-translations.cjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
