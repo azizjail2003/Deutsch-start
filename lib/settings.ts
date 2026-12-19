@@ -1,6 +1,8 @@
 // Backup / restore of all on-device progress, plus an accent-contrast guard.
 // Everything the app stores lives in localStorage under these keys.
 
+import { LANGUAGE_STORAGE_KEY } from "./i18n/types";
+
 export const STORAGE_KEYS = [
   "deutsch-start-plan-v1",      // study plan + streak
   "deutsch-start-practice-v1",  // SRS stats, XP, badges
@@ -9,6 +11,7 @@ export const STORAGE_KEYS = [
   "deutsch-start-scale",        // UI scale
   "deutsch-start-sound",        // sound on/off
   "deutsch-start-volume",       // sound volume
+  LANGUAGE_STORAGE_KEY,         // interface language (independent of progress)
 ] as const;
 
 export type BackupBlob = {
@@ -30,23 +33,25 @@ export function exportBackup(): string {
   return JSON.stringify(blob, null, 2);
 }
 
-export function importBackup(text: string): { ok: boolean; error?: string } {
+export type BackupErrorCode = "invalid-json" | "invalid-backup" | "no-data";
+
+export function importBackup(text: string): { ok: boolean; error?: BackupErrorCode } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { ok: false, error: "That file isn’t valid JSON." };
+    return { ok: false, error: "invalid-json" };
   }
   const blob = parsed as Partial<BackupBlob>;
   if (!blob || blob.app !== "deutsch-start" || typeof blob.data !== "object" || !blob.data) {
-    return { ok: false, error: "This doesn’t look like a Deutsch Start backup." };
+    return { ok: false, error: "invalid-backup" };
   }
   let wrote = 0;
   for (const k of STORAGE_KEYS) {
     const v = (blob.data as Record<string, unknown>)[k];
     if (typeof v === "string") { window.localStorage.setItem(k, v); wrote++; }
   }
-  if (!wrote) return { ok: false, error: "The backup had no recognisable data." };
+  if (!wrote) return { ok: false, error: "no-data" };
   return { ok: true };
 }
 
