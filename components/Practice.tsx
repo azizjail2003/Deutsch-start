@@ -12,20 +12,30 @@ import {
   levelsIn, loadPracticeState, MARK_RELEASE_BOX, masteryOf, playEffect, practiceStreak, PracticeState,
   primeSpeech, recordResult, savePracticeState, selectSession, speakGerman, summarize, toggleMarked, unlockedCards,
 } from "@/lib/practice";
+import { useI18n } from "@/lib/i18n/context";
+import type { TranslateVars, UiKey } from "@/lib/i18n";
+import { badgeCopy, badgeName, cardTypeLabel } from "@/lib/i18n/content";
+import {
+  cardMeaning, getCardTranslation, getConjugationTranslation, localizedLessonTitle,
+} from "@/data/translations";
 
+type TFunction = (key: UiKey, vars?: TranslateVars) => string;
 type Mode = "flashcards" | "choice" | "type" | "articles" | "listen" | "match" | "cloze" | "dictation" | "conjugate";
 
-const MODES: { id: Mode; label: string; blurb: string; icon: typeof Layers; beta?: boolean }[] = [
-  { id: "flashcards", label: "Flashcards", blurb: "Flip the card and check yourself", icon: Layers },
-  { id: "choice", label: "Multiple choice", blurb: "Pick the right meaning", icon: ListChecks },
-  { id: "type", label: "Type it", blurb: "Write the German word", icon: Keyboard },
-  { id: "conjugate", label: "Conjugation", blurb: "Conjugate a verb for each person", icon: Repeat, beta: true },
-  { id: "cloze", label: "Fill the gap", blurb: "Complete the example sentence", icon: Quote },
-  { id: "dictation", label: "Dictation", blurb: "Hear it, then type it", icon: Ear },
-  { id: "articles", label: "der · die · das", blurb: "Train the noun genders", icon: Languages },
-  { id: "listen", label: "Listening", blurb: "Hear it, choose the meaning", icon: Volume2 },
-  { id: "match", label: "Match pairs", blurb: "Connect German and English", icon: Shuffle },
+const MODES: { id: Mode; icon: typeof Layers; beta?: boolean }[] = [
+  { id: "flashcards", icon: Layers },
+  { id: "choice", icon: ListChecks },
+  { id: "type", icon: Keyboard },
+  { id: "conjugate", icon: Repeat, beta: true },
+  { id: "cloze", icon: Quote },
+  { id: "dictation", icon: Ear },
+  { id: "articles", icon: Languages },
+  { id: "listen", icon: Volume2 },
+  { id: "match", icon: Shuffle },
 ];
+
+const modeLabel = (t: TFunction, id: Mode) => t(`practice.modes.${id}.label`);
+const modeBlurb = (t: TFunction, id: Mode) => t(`practice.modes.${id}.blurb`);
 
 const SESSION_SIZE = 12;
 const MATCH_GROUP = 5;
@@ -134,6 +144,7 @@ function MatchGame({ cards, onResult, onDone }: {
   onResult: (id: string, correct: boolean) => void;
   onDone: () => void;
 }) {
+  const { t, locale } = useI18n();
   const groups = useMemo(() => {
     const chunks: FlashcardWithMeta[][] = [];
     for (let i = 0; i < cards.length; i += MATCH_GROUP) chunks.push(cards.slice(i, i + MATCH_GROUP));
@@ -175,7 +186,7 @@ function MatchGame({ cards, onResult, onDone }: {
 
   return (
     <div className="match-game">
-      <p className="match-hint">Tap a German word, then its English meaning.</p>
+      <p className="match-hint">{t("practice.matchHint")}</p>
       <div className="match-columns">
         <div className="match-col">
           {left.map((card) => (
@@ -197,12 +208,12 @@ function MatchGame({ cards, onResult, onDone }: {
               disabled={matched.has(card.id)}
               onClick={() => onPickEnglish(card)}
             >
-              {card.en}
+              {cardMeaning(locale, card)}
             </button>
           ))}
         </div>
       </div>
-      <div className="match-progress">Group {groupIndex + 1} / {groups.length}</div>
+      <div className="match-progress">{t("practice.matchProgress", { current: groupIndex + 1, total: groups.length })}</div>
     </div>
   );
 }
@@ -218,6 +229,7 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
   onNext: () => void;
   isLast: boolean;
 }) {
+  const { t, locale } = useI18n();
   const [flipped, setFlipped] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
@@ -226,6 +238,21 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
   const [typedExact, setTypedExact] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Snapshot cards may still carry the English `en` field from an earlier session.
+  // Always derive the displayed meaning from the stable card id + active locale.
+  const translation = useMemo(
+    () => (card.conj ? null : getCardTranslation(locale, card)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [card.id, card.en, card.exampleEn, card.note, card.conj, locale],
+  );
+  const meaning = translation?.en ?? "";
+  const conjTranslation = card.conj
+    ? getConjugationTranslation(locale, card.conj.infinitive, {
+        en: card.conj.en,
+        ...(card.conj.hint ? { hint: card.conj.hint } : {}),
+      })
+    : null;
+
   useEffect(() => {
     setFlipped(false); setPicked(null); setTyped(""); setRevealed(false); setOutcome(null); setTypedExact(true);
     if (mode === "listen" || mode === "dictation") speakGerman(card.de);
@@ -233,9 +260,12 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
   }, [card.id, mode]);
 
   const options = useMemo(() => {
-    if (mode === "choice" || mode === "listen") return shuffleArray([card.en, ...distractorsFor(card, pool, "en", 3)]);
+    if (mode === "choice" || mode === "listen") {
+      return shuffleArray([meaning, ...distractorsFor(card, pool, "en", 3, (c) => cardMeaning(locale, c))]);
+    }
     return [];
-  }, [card.id, mode, pool]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.id, mode, pool, meaning, locale]);
 
   const settle = (correct: boolean) => {
     if (revealed) return;
@@ -257,7 +287,7 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
       if (revealed) return; // after reveal, the autofocused Next button takes Enter
       if ((mode === "choice" || mode === "listen") && /^[1-9]$/.test(e.key)) {
         const i = Number(e.key) - 1;
-        if (i < options.length) { e.preventDefault(); setPicked(options[i]); settle(options[i] === card.en); }
+        if (i < options.length) { e.preventDefault(); setPicked(options[i]); settle(options[i] === meaning); }
       } else if (mode === "articles" && /^[1-3]$/.test(e.key)) {
         const a = (["der", "die", "das"] as const)[Number(e.key) - 1];
         e.preventDefault(); setPicked(a); settle(a === article);
@@ -270,7 +300,7 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, revealed, flipped, options, card.id, article]);
+  }, [mode, revealed, flipped, options, card.id, article, meaning]);
 
   const renderBody = () => {
     if (mode === "flashcards") {
@@ -279,26 +309,26 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
           <button className={`flip-card ${flipped ? "flipped" : ""}`} onClick={() => setFlipped((f) => !f)}>
             <div className="flip-inner">
               <div className="flip-face front">
-                <span className="flip-label">German</span>
+                <span className="flip-label">{t("practice.flipLabelGerman")}</span>
                 <strong>{card.de}</strong>
-                {card.plural && card.type === "noun" && <small>Plural: {card.plural}</small>}
-                <span className="flip-tap">Tap to flip</span>
+                {card.plural && card.type === "noun" && <small>{t("practice.pluralPrefix")}{card.plural}</small>}
+                <span className="flip-tap">{t("practice.tapToFlip")}</span>
               </div>
               <div className="flip-face back">
-                <span className="flip-label">English</span>
-                <strong>{card.en}</strong>
+                <span className="flip-label">{t("practice.flipLabelMeaning")}</span>
+                <strong>{meaning}</strong>
                 {card.example && <small>{card.example}</small>}
-                {card.exampleEn && <em>{card.exampleEn}</em>}
+                {card.example && translation?.exampleEn && <em>{translation.exampleEn}</em>}
               </div>
             </div>
           </button>
           <button className="audio-button" onClick={(e) => { e.stopPropagation(); speakGerman(card.de); }}>
-            <Volume2 size={16} /> Hear it
+            <Volume2 size={16} /> {t("practice.hearIt")}
           </button>
           {!revealed ? (
             <div className="self-rate">
-              <button className="rate again" onClick={() => settle(false)}><RotateCcw size={16} /> Still learning</button>
-              <button className="rate got" onClick={() => settle(true)}><Check size={16} /> I knew it</button>
+              <button className="rate again" onClick={() => settle(false)}><RotateCcw size={16} /> {t("practice.stillLearning")}</button>
+              <button className="rate got" onClick={() => settle(true)}><Check size={16} /> {t("practice.knewIt")}</button>
             </div>
           ) : null}
         </>
@@ -310,19 +340,19 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
         <>
           {mode === "listen" ? (
             <div className="listen-prompt">
-              <button className="audio-button big" onClick={() => speakGerman(card.de)}><Volume2 size={22} /> Play word</button>
-              <span className="listen-hint">What does it mean?</span>
+              <button className="audio-button big" onClick={() => speakGerman(card.de)}><Volume2 size={22} /> {t("practice.playWord")}</button>
+              <span className="listen-hint">{t("practice.whatDoesItMean")}</span>
             </div>
           ) : (
             <div className="prompt-word">
-              <span className="flip-label">German</span>
+              <span className="flip-label">{t("practice.flipLabelGerman")}</span>
               <strong>{card.de}</strong>
-              <button className="audio-button" onClick={() => speakGerman(card.de)}><Volume2 size={15} /> Hear it</button>
+              <button className="audio-button" onClick={() => speakGerman(card.de)}><Volume2 size={15} /> {t("practice.hearIt")}</button>
             </div>
           )}
           <div className="option-grid">
             {options.map((option, i) => {
-              const isCorrect = option === card.en;
+              const isCorrect = option === meaning;
               const state = revealed ? (isCorrect ? "correct" : option === picked ? "wrong" : "dim") : "";
               return (
                 <button
@@ -336,7 +366,7 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
               );
             })}
           </div>
-          {revealed && mode === "listen" && <p className="reveal-line">{card.de} — {card.en}</p>}
+          {revealed && mode === "listen" && <p className="reveal-line">{card.de} — {meaning}</p>}
         </>
       );
     }
@@ -350,9 +380,9 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
       return (
         <>
           <div className="prompt-word">
-            <span className="flip-label">English</span>
-            <strong>{card.en}</strong>
-            {card.type === "noun" && <small>Type the German noun (article optional)</small>}
+            <span className="flip-label">{t("practice.flipLabelMeaning")}</span>
+            <strong>{meaning}</strong>
+            {card.type === "noun" && <small>{t("practice.typeNounHint")}</small>}
           </div>
           <form
             className="type-row"
@@ -362,17 +392,17 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
               ref={inputRef}
               value={typed}
               disabled={revealed}
-              placeholder="Type in German…"
+              placeholder={t("practice.typeInGerman")}
               onChange={(e) => setTyped(e.target.value)}
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
             />
-            {!revealed && <button type="submit" className="check-button">Check</button>}
+            {!revealed && <button type="submit" className="check-button">{t("practice.check")}</button>}
           </form>
           {revealed && (
             <p className={`reveal-line ${outcome ? "ok" : "no"}`}>
-              {outcome ? (typedExact ? "Correct!" : "Close enough — exact spelling:") : "Answer:"} <strong>{card.de}</strong>
+              {outcome ? (typedExact ? t("practice.correctPrefix") : t("practice.closeEnoughPrefix")) : t("practice.answerPrefix")} <strong>{card.de}</strong>
               {card.plural && card.type === "noun" ? ` · ${card.plural}` : ""}
             </p>
           )}
@@ -384,9 +414,9 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
       return (
         <>
           <div className="prompt-word">
-            <span className="flip-label">Which article?</span>
+            <span className="flip-label">{t("practice.whichArticle")}</span>
             <strong>___ {headword(card)}</strong>
-            <small>{card.en}</small>
+            <small>{meaning}</small>
           </div>
           <div className="article-row">
             {(["der", "die", "das"] as const).map((a, i) => {
@@ -414,17 +444,17 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
       return (
         <>
           <div className="prompt-word">
-            <span className="flip-label">Fill the gap</span>
+            <span className="flip-label">{t("practice.fillGap")}</span>
             <strong className="cloze-sentence">{cloze ? cloze.sentence : card.de}</strong>
-            <small>{card.exampleEn ?? card.en}</small>
+            <small>{translation?.exampleEn ?? meaning}</small>
           </div>
           <form className="type-row" onSubmit={(e) => { e.preventDefault(); if (!revealed) check(); else onNext(); }}>
-            <input ref={inputRef} value={typed} disabled={revealed} placeholder="Type the missing word…" onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} />
-            {!revealed && <button type="submit" className="check-button">Check</button>}
+            <input ref={inputRef} value={typed} disabled={revealed} placeholder={t("practice.typeMissingWord")} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} />
+            {!revealed && <button type="submit" className="check-button">{t("practice.check")}</button>}
           </form>
           {revealed && (
             <p className={`reveal-line ${outcome ? "ok" : "no"}`}>
-              {outcome ? (typedExact ? "Correct! " : "Close — ") : "Answer: "}<strong>{cloze ? cloze.answer : card.de}</strong>
+              {outcome ? (typedExact ? t("practice.correctPrefix") : t("practice.closePrefix")) : t("practice.answerPrefix")}<strong>{cloze ? cloze.answer : card.de}</strong>
             </p>
           )}
         </>
@@ -438,18 +468,18 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
       return (
         <>
           <div className="prompt-word conj-prompt">
-            <span className="flip-label">Conjugate · {cj.en}</span>
+            <span className="flip-label">{t("practice.conjugateLabel", { meaning: conjTranslation?.en ?? cj.en })}</span>
             <strong>{cj.infinitive}</strong>
             <small className="conj-person">{cj.person} …</small>
-            {cj.hint && <small className="conj-hint">{cj.hint}</small>}
+            {(conjTranslation?.hint ?? cj.hint) && <small className="conj-hint">{conjTranslation?.hint ?? cj.hint}</small>}
           </div>
           <form className="type-row" onSubmit={(e) => { e.preventDefault(); if (!revealed) check(); else onNext(); }}>
             <input ref={inputRef} value={typed} disabled={revealed} placeholder={`${cj.person} …`} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} />
-            {!revealed && <button type="submit" className="check-button">Check</button>}
+            {!revealed && <button type="submit" className="check-button">{t("practice.check")}</button>}
           </form>
           {revealed && (
             <p className={`reveal-line ${outcome ? "ok" : "no"}`}>
-              {outcome ? "Correct! " : "Answer: "}<strong>{cj.person} {card.de}</strong>
+              {outcome ? t("practice.correctPrefix") : t("practice.answerPrefix")}<strong>{cj.person} {card.de}</strong>
             </p>
           )}
         </>
@@ -461,16 +491,16 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
       return (
         <>
           <div className="listen-prompt">
-            <button className="audio-button big" onClick={() => speakGerman(card.de)}><Volume2 size={22} /> Play again</button>
-            <span className="listen-hint">Type what you hear</span>
+            <button className="audio-button big" onClick={() => speakGerman(card.de)}><Volume2 size={22} /> {t("practice.playAgain")}</button>
+            <span className="listen-hint">{t("practice.typeWhatYouHear")}</span>
           </div>
           <form className="type-row" onSubmit={(e) => { e.preventDefault(); if (!revealed) check(); else onNext(); }}>
-            <input ref={inputRef} value={typed} disabled={revealed} placeholder="Type in German…" onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} />
-            {!revealed && <button type="submit" className="check-button">Check</button>}
+            <input ref={inputRef} value={typed} disabled={revealed} placeholder={t("practice.typeInGerman")} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} />
+            {!revealed && <button type="submit" className="check-button">{t("practice.check")}</button>}
           </form>
           {revealed && (
             <p className={`reveal-line ${outcome ? "ok" : "no"}`}>
-              {outcome ? (typedExact ? "Correct! " : "Close enough — ") : "Answer: "}<strong>{card.de}</strong> — {card.en}
+              {outcome ? (typedExact ? t("practice.correctPrefix") : t("practice.closeDictationPrefix")) : t("practice.answerPrefix")}<strong>{card.de}</strong> — {meaning}
             </p>
           )}
         </>
@@ -482,23 +512,23 @@ function CardExercise({ card, mode, pool, onResult, onNext, isLast }: {
   return (
     <div className={`exercise ${revealed ? (outcome ? "is-correct" : "is-wrong") : ""}`}>
       <div className="exercise-meta">
-        <span className="lesson-chip">{card.level} · Lektion {card.lesson}</span>
-        <span className="type-chip">{card.type}</span>
+        <span className="lesson-chip">{t("practice.lessonChip", { level: card.level, lesson: card.lesson })}</span>
+        <span className="type-chip">{cardTypeLabel(t, card.type)}</span>
       </div>
       {renderBody()}
       {!revealed && (() => {
         const hint =
-          mode === "flashcards" ? "Space flips · 1 still learning · 2 knew it"
-          : mode === "choice" ? "Press 1–4 to answer"
-          : mode === "listen" ? "1–4 to answer · R replays"
-          : mode === "articles" ? "Press 1–3"
-          : mode === "dictation" ? "Enter checks · R replays"
-          : "Enter to check";
+          mode === "flashcards" ? t("practice.hintFlashcards")
+          : mode === "choice" ? t("practice.hintChoice")
+          : mode === "listen" ? t("practice.hintListen")
+          : mode === "articles" ? t("practice.hintArticles")
+          : mode === "dictation" ? t("practice.hintDictation")
+          : t("practice.hintDefault");
         return <p className="kbd-hint" aria-hidden="true"><Keyboard size={13} /> {hint}</p>;
       })()}
       {revealed && (
         <button className="next-button" onClick={onNext} autoFocus>
-          {isLast ? "Finish" : "Next"} <ArrowRight size={17} />
+          {isLast ? t("practice.finish") : t("practice.next")} <ArrowRight size={17} />
         </button>
       )}
     </div>
@@ -514,6 +544,7 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
   planIndex?: number;
   reviewSignal?: number;
 }) {
+  const { t, locale, formatNumber } = useI18n();
   const [state, setState] = useState<PracticeState>(loadPracticeState);
   const [scope, setScope] = useState<"all" | GermanLevel>("all");
   const [weakOnly, setWeakOnly] = useState(false);
@@ -577,7 +608,7 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       playEffect("finish");
       setState((s) => addSessionBonus(s, correctCount, session.length));
       const pct = Math.round((correctCount / session.length) * 100);
-      pushToast(`Session done — ${correctCount}/${session.length} · ${pct}%`);
+      pushToast(t("practice.toastSessionDone", { correct: correctCount, total: session.length, pct }));
       clearSnapshot(); setResumable(null); // a completed session is not resumable
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -608,7 +639,9 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
     if (lessonFilter) return allUnlocked.filter((c) => c.level === lessonFilter.level && c.lesson === lessonFilter.lesson);
     return scope === "all" ? allUnlocked : allUnlocked.filter((c) => c.level === scope);
   }, [allUnlocked, scope, lessonFilter]);
-  const focusTitle = lessonFilter ? scopedPool[0]?.lessonTitle ?? "" : "";
+  const focusTitle = lessonFilter
+    ? localizedLessonTitle(locale, lessonFilter.level, lessonFilter.lesson, scopedPool[0]?.lessonTitle ?? "")
+    : "";
   // Synthetic conjugation prompts for the verbs unlocked in the current scope.
   const conjPool = useMemo(() => {
     const all = buildConjugationCards(allUnlocked);
@@ -647,7 +680,7 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
     if (fresh.length) {
       setState((s) => ({ ...s, badges: Array.from(new Set([...s.badges, ...fresh])) }));
       playEffect("achievement");
-      fresh.forEach((id) => { const b = BADGES.find((x) => x.id === id); if (b) pushToast(`Badge unlocked — ${b.name}`); });
+      fresh.forEach((id) => { const b = BADGES.find((x) => x.id === id); if (b) pushToast(t("practice.toastBadge", { badge: badgeName(t, b.id, b.name) })); });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.xp, state.sessions, state.stats, state.days]);
@@ -798,7 +831,9 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       if (released) {
         const card = session?.find((c) => c.id === id);
         playEffect("achievement");
-        pushToast(`Memorized${card ? ` “${card.de}”` : ""} 🎉 — off your tricky list`);
+        pushToast(t("practice.toastMemorized", {
+          word: card ? t("practice.toastMemorizedWord", { word: card.de }) : "",
+        }));
       }
       if (correct) setCorrectCount((c) => c + 1);
       else {
@@ -812,7 +847,7 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       if (firstTime) {
         if (correct) {
           streakRef.current += 1;
-          if (streakRef.current % 5 === 0) pushToast(`${streakRef.current} in a row — stark!`);
+          if (streakRef.current % 5 === 0) pushToast(t("practice.toastInARow", { count: streakRef.current }));
         } else {
           streakRef.current = 0;
         }
@@ -877,16 +912,20 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
             <div className={`result-ring ${pct >= 80 ? "great" : pct >= 50 ? "ok" : "low"}`}>
               <Trophy size={30} /><strong>{pct}%</strong>
             </div>
-            <h2>{pct >= 80 ? "Stark! Strong work." : pct >= 50 ? "Solid — keep going." : "Good effort — review and retry."}</h2>
-            <p>{correctCount} of {total} correct{wrongCards.length ? ` · ${wrongCards.length} to review` : ""}.</p>
+            <h2>{pct >= 80 ? t("practice.resultStrong") : pct >= 50 ? t("practice.resultSolid") : t("practice.resultRetry")}</h2>
+            <p>
+              {t("practice.resultSummary", { correct: correctCount, total })}
+              {wrongCards.length ? t("practice.resultReviewSuffix", { count: wrongCards.length }) : ""}
+              {t("practice.sentenceEnd")}
+            </p>
             <div className="result-actions">
               {wrongCards.length > 0 && (
                 <button className="btn btn-primary" onClick={() => startSession(mode, wrongCards)}>
-                  <RotateCcw size={17} /> Review the {wrongCards.length} missed
+                  <RotateCcw size={17} /> {t("practice.reviewMissed", { count: wrongCards.length })}
                 </button>
               )}
-              <button className="btn btn-ghost" onClick={() => (sessionModes ? startMix() : startSession(mode))}>New set <ArrowRight size={16} /></button>
-              <button className="text-button" onClick={exit}><ChevronLeft size={15} /> Back to practice</button>
+              <button className="btn btn-ghost" onClick={() => (sessionModes ? startMix() : startSession(mode))}>{t("practice.newSet")} <ArrowRight size={16} /></button>
+              <button className="text-button" onClick={exit}><ChevronLeft size={15} /> {t("practice.backToPractice")}</button>
             </div>
           </div>
           <ToastHost toasts={toasts} />
@@ -898,8 +937,8 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       return (
         <div className="practice-root focus">
           <div className="session-bar">
-            <button className="back-button" onClick={exit}><X size={17} /> Exit</button>
-            <span className="session-title">Bonus round · Match pairs</span>
+            <button className="back-button" onClick={exit}><X size={17} /> {t("practice.exit")}</button>
+            <span className="session-title">{t("practice.bonusRound")}</span>
           </div>
           <MatchGame
             cards={mixMatchCards}
@@ -912,24 +951,24 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
     }
 
     const activeMode: Mode = sessionModes ? sessionModes[index] : mode;
-    const sessionTitle = sessionModes ? "Mixed practice" : MODES.find((m) => m.id === mode)!.label;
+    const sessionTitle = sessionModes ? t("practice.mixedPractice") : modeLabel(t, mode);
     return (
       <div className="practice-root focus">
         <div className="session-bar">
-          <button className="back-button" onClick={exit}><X size={17} /> Exit</button>
+          <button className="back-button" onClick={exit}><X size={17} /> {t("practice.exit")}</button>
           <span className="session-title">{sessionTitle}</span>
           {activeMode !== "match" && (
             <div className="session-bar-end">
-              <button className="session-prev" onClick={prev} disabled={index === 0} aria-label="Previous card">
-                <ChevronLeft size={15} /> Back
+              <button className="session-prev" onClick={prev} disabled={index === 0} aria-label={t("practice.previousCard")}>
+                <ChevronLeft size={15} /> {t("practice.back")}
               </button>
               <button
                 className={`mark-btn ${state.marked.includes(session[index].id) ? "on" : ""}`}
                 onClick={() => setState((s) => toggleMarked(s, session[index].id))}
                 aria-pressed={state.marked.includes(session[index].id)}
-                title="Mark as tricky — keep practising it until it sticks"
+                title={t("practice.markTrickyTitle")}
               >
-                <Star size={15} /> {state.marked.includes(session[index].id) ? "Tricky" : "Mark"}
+                <Star size={15} /> {state.marked.includes(session[index].id) ? t("practice.tricky") : t("practice.mark")}
               </button>
               <span className="session-count">{index + 1} / {total}</span>
             </div>
@@ -962,8 +1001,8 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       <div className="practice-root">
         <div className="practice-empty">
           <Lock size={28} />
-          <h3>No lessons selected</h3>
-          <p>Move the slider to choose how far you’ve studied, then practise those words.</p>
+          <h3>{t("practice.emptyTitle")}</h3>
+          <p>{t("practice.emptyBody")}</p>
           <LessonControl upTo={0} all={false} words={0} onSet={setUpTo} />
         </div>
       </div>
@@ -977,19 +1016,23 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
           <button className="resume-main" onClick={resume}>
             <RotateCcw size={18} />
             <span className="resume-text">
-              <strong>Continue where you left off</strong>
-              <small>{resumable.sessionModes ? "Mixed practice" : MODES.find((m) => m.id === resumable.mode)?.label} · card {Math.min(resumable.index, resumable.cards.length - 1) + 1} of {resumable.cards.length}</small>
+              <strong>{t("practice.resumeTitle")}</strong>
+              <small>{t("practice.resumeMeta", {
+                mode: resumable.sessionModes ? t("practice.mixedPractice") : modeLabel(t, resumable.mode),
+                index: Math.min(resumable.index, resumable.cards.length - 1) + 1,
+                total: resumable.cards.length,
+              })}</small>
             </span>
             <ArrowRight size={18} />
           </button>
-          <button className="resume-x" aria-label="Discard saved session" onClick={discardResumable}><X size={16} /></button>
+          <button className="resume-x" aria-label={t("practice.discardSession")} onClick={discardResumable}><X size={16} /></button>
         </div>
       )}
       <div className="practice-stats">
-        <div className="pstat"><strong>{summary.total}</strong><span>words in range</span></div>
-        <div className="pstat known"><strong>{summary.knownCount}</strong><span>known</span></div>
-        <div className="pstat learning"><strong>{summary.learningCount}</strong><span>learning</span></div>
-        <div className="pstat new"><strong>{summary.newCount}</strong><span>new</span></div>
+        <div className="pstat"><strong>{summary.total}</strong><span>{t("practice.wordsInRange")}</span></div>
+        <div className="pstat known"><strong>{summary.knownCount}</strong><span>{t("practice.known")}</span></div>
+        <div className="pstat learning"><strong>{summary.learningCount}</strong><span>{t("practice.learning")}</span></div>
+        <div className="pstat new"><strong>{summary.newCount}</strong><span>{t("practice.new")}</span></div>
       </div>
       <div className="mastery-bar" aria-hidden="true">
         <div className="seg known" style={{ width: `${summary.total ? (summary.knownCount / summary.total) * 100 : 0}%` }} />
@@ -997,16 +1040,16 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       </div>
 
       <div className="practice-meta">
-        <span className="pmeta"><Zap size={15} /> {state.xp.toLocaleString()} XP</span>
-        <span className="pmeta"><Flame size={15} /> {streakDays} day{streakDays === 1 ? "" : "s"}</span>
+        <span className="pmeta"><Zap size={15} /> {formatNumber(state.xp)} XP</span>
+        <span className="pmeta"><Flame size={15} /> {t(streakDays === 1 ? "practice.daysOne" : "practice.daysOther", { count: streakDays })}</span>
         <button className="review-btn" disabled={dueCount === 0} onClick={() => startSession("flashcards", undefined, true)}>
-          <RotateCcw size={15} /> {dueCount > 0 ? `Review ${dueCount} due` : "All caught up"}
+          <RotateCcw size={15} /> {dueCount > 0 ? t("practice.reviewDue", { count: dueCount }) : t("practice.allCaughtUp")}
         </button>
         <button className="review-btn tricky" disabled={trickyCards.length === 0} onClick={startTricky}>
-          <Star size={15} /> {trickyCards.length > 0 ? `Tricky ${trickyCards.length}` : "No tricky words"}
+          <Star size={15} /> {trickyCards.length > 0 ? t("practice.trickyCount", { count: trickyCards.length }) : t("practice.noTrickyWords")}
         </button>
         <button className="review-btn mistakes" disabled={mistakeCards.length === 0} onClick={startMistakes}>
-          <Target size={15} /> {mistakeCards.length > 0 ? `Mistakes ${mistakeCards.length}` : "No mistakes"}
+          <Target size={15} /> {mistakeCards.length > 0 ? t("practice.mistakesCount", { count: mistakeCards.length }) : t("practice.noMistakes")}
         </button>
       </div>
 
@@ -1015,14 +1058,18 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       <div className="practice-scope">
         {lessonFilter ? (
           <>
-            <span className="scope-label">Practising</span>
-            <span className="focus-chip">{lessonFilter.level} Lektion {lessonFilter.lesson}{focusTitle ? ` · ${focusTitle}` : ""}<button onClick={() => setLessonFilter(null)} aria-label="Clear lesson focus">✕</button></span>
+            <span className="scope-label">{t("practice.practising")}</span>
+            <span className="focus-chip">
+              {t("practice.focusChip", { level: lessonFilter.level, lesson: lessonFilter.lesson })}
+              {focusTitle ? ` · ${focusTitle}` : ""}
+              <button onClick={() => setLessonFilter(null)} aria-label={t("practice.clearLessonFocus")}>✕</button>
+            </span>
           </>
         ) : (
           <>
-            <span className="scope-label">Practice from</span>
+            <span className="scope-label">{t("practice.practiceFrom")}</span>
             <div className="scope-chips">
-              <button className={scope === "all" ? "active" : ""} onClick={() => setScope("all")}>All in range</button>
+              <button className={scope === "all" ? "active" : ""} onClick={() => setScope("all")}>{t("practice.allInRange")}</button>
               {unlockedLevels.map((lvl) => (
                 <button key={lvl} className={scope === lvl ? "active" : ""} onClick={() => setScope(lvl)}>{lvl}</button>
               ))}
@@ -1030,7 +1077,7 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
           </>
         )}
         <label className="weak-toggle">
-          <input type="checkbox" checked={weakOnly} onChange={(e) => setWeakOnly(e.target.checked)} /> Focus on weak words
+          <input type="checkbox" checked={weakOnly} onChange={(e) => setWeakOnly(e.target.checked)} /> {t("practice.focusWeak")}
         </label>
       </div>
 
@@ -1041,7 +1088,7 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
           return (
             <button key={m.id} className={`mode-card ${available ? "" : "disabled"}`} disabled={!available} onClick={() => startSession(m.id)}>
               <span className="mode-icon"><Icon size={22} /></span>
-              <div><h3>{m.label}{m.beta && <span className="mode-beta">beta</span>}</h3><p>{m.blurb}</p></div>
+              <div><h3>{modeLabel(t, m.id)}{m.beta && <span className="mode-beta">{t("practice.beta")}</span>}</h3><p>{modeBlurb(t, m.id)}</p></div>
               {available ? <ArrowRight size={18} /> : <Lock size={16} />}
             </button>
           );
@@ -1049,44 +1096,43 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       </div>
 
       <button className="mix-toggle" onClick={() => setMixOpen((o) => !o)} aria-expanded={mixOpen}>
-        <Shuffle size={16} /> {mixOpen ? "Hide custom mix" : "Build a custom mix"}
+        <Shuffle size={16} /> {mixOpen ? t("practice.hideMix") : t("practice.buildMix")}
       </button>
       {mixOpen && (
         <div className="mix-builder">
           <div className="mix-section">
             <div className="mix-section-head">
-              <span className="scope-label">Include exercises</span>
+              <span className="scope-label">{t("practice.includeExercises")}</span>
               <div className="mix-quick">
-                <button type="button" onClick={() => setMixSelected(new Set(MIXABLE))}>Select all</button>
-                <button type="button" onClick={() => setMixSelected(new Set())}>Clear</button>
+                <button type="button" onClick={() => setMixSelected(new Set(MIXABLE))}>{t("practice.selectAll")}</button>
+                <button type="button" onClick={() => setMixSelected(new Set())}>{t("practice.clear")}</button>
               </div>
             </div>
             <div className="mix-chips">
-              {MIXABLE.map((m) => {
-                const meta = MODES.find((x) => x.id === m)!;
-                return <button key={m} className={`mix-chip ${mixSelected.has(m) ? "on" : ""}`} onClick={() => toggleMix(m)}>{meta.label}</button>;
-              })}
+              {MIXABLE.map((m) => (
+                <button key={m} className={`mix-chip ${mixSelected.has(m) ? "on" : ""}`} onClick={() => toggleMix(m)}>{modeLabel(t, m)}</button>
+              ))}
             </div>
           </div>
           <div className="mix-section">
-            <span className="scope-label">Questions</span>
+            <span className="scope-label">{t("practice.questions")}</span>
             <div className="scope-chips">
               {mixPresets.map((n) => <button key={n} className={mixCount === n ? "active" : ""} onClick={() => setMixCount(n)}>{n}</button>)}
-              <button className={mixCount >= maxMix ? "active" : ""} onClick={() => setMixCount(maxMix)}>All ({maxMix})</button>
+              <button className={mixCount >= maxMix ? "active" : ""} onClick={() => setMixCount(maxMix)}>{t("practice.allAvailable", { count: maxMix })}</button>
             </div>
             <div className="mix-stepper">
-              <button type="button" className="mix-step" aria-label="Fewer questions" disabled={mixCount <= 1} onClick={() => setMixCount((c) => Math.max(1, c - 1))}><Minus size={15} /></button>
+              <button type="button" className="mix-step" aria-label={t("practice.fewerQuestions")} disabled={mixCount <= 1} onClick={() => setMixCount((c) => Math.max(1, c - 1))}><Minus size={15} /></button>
               <input
-                type="number" min={1} max={maxMix} value={mixCount} aria-label="Number of questions"
+                type="number" min={1} max={maxMix} value={mixCount} aria-label={t("practice.questionCountLabel")}
                 onChange={(e) => { const v = parseInt(e.target.value, 10); setMixCount(Number.isNaN(v) ? 1 : Math.min(maxMix, Math.max(1, v))); }}
               />
-              <button type="button" className="mix-step" aria-label="More questions" disabled={mixCount >= maxMix} onClick={() => setMixCount((c) => Math.min(maxMix, c + 1))}><Plus size={15} /></button>
-              <span className="mix-stepper-note">of {maxMix} available</span>
+              <button type="button" className="mix-step" aria-label={t("practice.moreQuestions")} disabled={mixCount >= maxMix} onClick={() => setMixCount((c) => Math.min(maxMix, c + 1))}><Plus size={15} /></button>
+              <span className="mix-stepper-note">{t("practice.ofAvailable", { max: maxMix })}</span>
             </div>
           </div>
-          <p className="mix-note">Uses your current level &amp; “focus on weak words” filters above.</p>
+          <p className="mix-note">{t("practice.mixNote")}</p>
           <button className="btn btn-primary mix-start" disabled={mixSelected.size === 0 || scopedPool.length === 0} onClick={startMix}>
-            <Shuffle size={16} /> Start mix
+            <Shuffle size={16} /> {t("practice.startMix")}
           </button>
         </div>
       )}
@@ -1094,13 +1140,14 @@ export default function Practice({ focus, onFocusHandled, planIndex, reviewSigna
       <div className="badge-row">
         {BADGES.map((b) => {
           const earned = state.badges.includes(b.id);
-          return <span key={b.id} className={`badge ${earned ? "earned" : ""}`} title={b.hint}><Award size={14} /> {b.name}</span>;
+          const copy = badgeCopy(t, b);
+          return <span key={b.id} className={`badge ${earned ? "earned" : ""}`} title={copy.hint}><Award size={14} /> {copy.name}</span>;
         })}
       </div>
 
       <div className="practice-note">
         <Sparkles size={16} />
-        <p>Tip: <b>Review due</b> uses spaced repetition — words come back right before you’d forget them. <b>Fill the gap</b> and <b>Dictation</b> build the active recall you need to speak.</p>
+        <p>{t("practice.tipBefore")}<b>{t("practice.tipReviewDue")}</b>{t("practice.tipMiddle")}<b>{t("practice.tipFillGap")}</b>{t("practice.tipAnd")}<b>{t("practice.tipDictation")}</b>{t("practice.tipAfter")}</p>
       </div>
 
       <ToastHost toasts={toasts} />
@@ -1120,14 +1167,23 @@ function ToastHost({ toasts }: { toasts: { id: number; text: string }[] }) {
 }
 
 function LessonControl({ upTo, all, words, onSet }: { upTo: number; all: boolean; words: number; onSet: (v: number | null) => void }) {
+  const { t } = useI18n();
   const at = deckAtIndex(upTo);
-  const label = all ? "the whole course" : at ? `${at.level} Lektion ${at.lesson}` : "the start";
+  const label = all
+    ? t("practice.wholeCourse")
+    : at
+      ? `${at.level} ${t("common.lessonLong", { lesson: at.lesson })}`
+      : t("practice.theStart");
   return (
     <div className="lesson-control">
       <div className="lesson-control-head">
         <Target size={16} />
-        <span>Studied up to <strong>{label}</strong> · {words} word{words === 1 ? "" : "s"}</span>
-        {all ? <em className="auto-tag">whole course</em> : <button className="text-button" onClick={() => onSet(null)}><RotateCcw size={13} /> Practise all</button>}
+        <span>
+          {t("practice.studiedUpTo")}
+          <strong>{label}</strong>
+          {t(words === 1 ? "practice.studiedWordsOne" : "practice.studiedWordsOther", { count: words })}
+        </span>
+        {all ? <em className="auto-tag">{t("practice.wholeCourseTag")}</em> : <button className="text-button" onClick={() => onSet(null)}><RotateCcw size={13} /> {t("practice.practiseAll")}</button>}
       </div>
       <input
         type="range"
@@ -1135,9 +1191,9 @@ function LessonControl({ upTo, all, words, onSet }: { upTo: number; all: boolean
         max={totalDecks}
         value={upTo}
         onChange={(e) => onSet(Number(e.target.value))}
-        aria-label="Highest lesson studied"
+        aria-label={t("practice.sliderLabel")}
       />
-      <div className="lesson-control-scale"><span>A1 L1</span><span>B1 L27</span></div>
+      <div className="lesson-control-scale"><span>{t("practice.sliderStart")}</span><span>{t("practice.sliderEnd")}</span></div>
     </div>
   );
 }

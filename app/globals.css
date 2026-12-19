@@ -1,5 +1,5 @@
 :root {
-  --font-sans: var(--font-sans), "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-sans: var(--font-inter), "Segoe UI", Helvetica, Arial, sans-serif;
   --paper: #f4f4f1;
   --surface: #ffffff;
   --surface-2: #eceae4;
@@ -44,16 +44,19 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 
 /* Header */
 .site-header { position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--paper) 86%, transparent); backdrop-filter: blur(14px); }
-.site-header .wrap { height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 11px; border: 0; background: none; cursor: pointer; font-size: 16px; font-weight: 600; }
+.site-header .wrap { height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 11px; border: 0; background: none; cursor: pointer; font-size: 16px; font-weight: 600; flex-shrink: 0; white-space: nowrap; }
 .brand-mark { width: 36px; height: 36px; display: grid; place-items: center; flex-shrink: 0; border-radius: 9px; overflow: hidden; }
 .brand-mark img, .brand-mark svg { width: 100%; height: 100%; display: block; object-fit: contain; }
 .brand b { font-family: var(--font-display), serif; font-weight: 600; color: var(--gold-soft); }
-.site-header nav { display: flex; gap: 4px; }
+.site-header nav { display: flex; gap: 2px; min-width: 0; }
 .site-header nav a { padding: 9px 14px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: 14px; transition: background .18s ease, color .18s ease; }
 .site-header nav a:hover { color: var(--ink); background: var(--surface-2); }
-.header-actions { display: flex; align-items: center; gap: 10px; }
-.free-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.header-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.lang-switch { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .18s ease, border-color .18s ease, transform .12s ease; }
+.lang-switch:hover { background: var(--surface-2); border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+.lang-switch:active { transform: scale(.96); }
+.free-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); white-space: nowrap; }
 .icon-button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; transition: background .18s ease, transform .12s ease; }
 .icon-button:hover { background: var(--surface-2); }
 .icon-button:active { transform: scale(.93); }
@@ -606,7 +609,7 @@ footer .foot-disclaimer { color: color-mix(in srgb, var(--muted) 80%, var(--line
 }
 
 /* ---------------------------------------------------- View-based layout */
-.site-header nav button { border: 0; background: transparent; padding: 9px 14px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; transition: background .18s ease, color .18s ease; }
+.site-header nav button { border: 0; background: transparent; padding: 8px 10px; border-radius: 10px; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; transition: background .18s ease, color .18s ease; white-space: nowrap; }
 .site-header nav button:hover { color: var(--ink); background: var(--surface-2); }
 .site-header nav button.active { color: var(--ink); background: var(--surface-2); }
 
@@ -661,18 +664,99 @@ footer .foot-disclaimer { color: color-mix(in srgb, var(--muted) 80%, var(--line
   .site-header nav button { padding: 8px 10px; font-size: 13px; }
   .step-grid { grid-template-columns: 1fr; }
 }
-/* Phones / small tablets: header wraps to two rows, nav becomes a scrollable
-   strip so every item stays reachable. */
-@media (max-width: 760px) {
+/* Phones / small tablets: header wraps, nav flows onto another row so every
+   view stays visible without a hidden horizontal scroll strip. */
+@media (max-width: 1140px) {
   .site-header .wrap { height: auto; min-height: 58px; flex-wrap: wrap; row-gap: 6px; padding: 8px 0; }
   .site-header .brand { order: 1; }
   .site-header .header-actions { order: 2; margin-left: auto; }
-  .site-header nav { order: 3; width: 100%; gap: 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .site-header nav::-webkit-scrollbar { display: none; }
+  .site-header nav { order: 3; width: 100%; gap: 4px 2px; flex-wrap: wrap; }
   .site-header nav button { flex: 0 0 auto; white-space: nowrap; }
+}
+/* On phones the 8 view tabs use a compact 4×2 grid so the last ones
+   (Progress / Resources / Settings) never sit off-screen. */
+@media (max-width: 600px) {
+  .site-header nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .site-header nav button { padding: 7px 4px; font-size: 12px; text-align: center; }
+}
+/* English labels are longer than Chinese ones; drop the decorative pill on
+   narrower desktops so the navigation row never collides with the actions. */
+@media (max-width: 1400px) {
+  html[lang="en"] .free-pill { display: none; }
 }
 @media (max-width: 600px) {
   .free-pill { display: none; }
   .site-header .wrap { gap: 8px; }
-  .site-header nav button { padding: 7px 8px; font-size: 12px; }
+  .header-actions { gap: 6px; }
+  .lang-switch { height: 40px; padding: 0 9px; font-size: 12px; gap: 4px; }
+  .icon-button { width: 40px; height: 40px; }
+  .site-header nav button { padding: 7px 4px; font-size: 12px; }
+}
+
+/* ---------------------------------------------------- Simplified Chinese typography */
+/* Keep the existing layout, palette, cards and motion. These rules only provide
+   high-quality CJK font fallbacks and breathing room for Chinese copy. */
+:root {
+  --font-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --font-cjk-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+}
+html[lang="zh-CN"] body {
+  font-family: var(--font-inter), "Segoe UI", Helvetica, Arial, var(--font-cjk);
+  line-height: 1.6;
+}
+html[lang="zh-CN"] button,
+html[lang="zh-CN"] input,
+html[lang="zh-CN"] textarea {
+  font-family: var(--font-inter), "Segoe UI", Helvetica, Arial, var(--font-cjk);
+}
+html[lang="zh-CN"] h1,
+html[lang="zh-CN"] h2,
+html[lang="zh-CN"] h3 {
+  font-family: var(--font-display), var(--font-cjk-display);
+  letter-spacing: 0;
+}
+html[lang="zh-CN"] :where(p, li, .lesson-body, .tip, .about-card) {
+  line-height: 1.75;
+}
+html[lang="zh-CN"] .eyebrow {
+  letter-spacing: .06em;
+  text-transform: none;
+}
+html[lang="zh-CN"] .unit-num,
+html[lang="zh-CN"] .brand-tagline {
+  letter-spacing: .04em;
+  text-transform: none;
+}
+html[lang="zh-CN"] .hero h1 {
+  line-height: 1.16;
+  letter-spacing: 0;
+}
+html[lang="zh-CN"] .hero p {
+  max-width: 600px;
+}
+/* Chinese labels are often shorter than English, but some (e.g. “单项选择”) are
+   wider; keep buttons and chips flexible instead of fixing heights/widths. */
+html[lang="zh-CN"] .btn,
+html[lang="zh-CN"] .mode-card,
+html[lang="zh-CN"] .mix-chip,
+html[lang="zh-CN"] .scope-chips button,
+html[lang="zh-CN"] .unit-filter button {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+html[lang="zh-CN"] .seg button {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.3;
+}
+html[lang="zh-CN"] .match-tile {
+  line-height: 1.4;
+}
+html[lang="zh-CN"] .flip-face strong,
+html[lang="zh-CN"] .prompt-word strong {
+  line-height: 1.3;
+}
+html[lang="zh-CN"] .dict-en {
+  line-height: 1.6;
 }

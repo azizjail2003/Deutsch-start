@@ -298,16 +298,21 @@ export function distractorsFor(
   pool: FlashcardWithMeta[],
   field: "en" | "de",
   howMany: number,
+  localizeMeaning?: (card: FlashcardWithMeta) => string,
 ): string[] {
-  const correct = card[field];
+  // German prompts always use the raw German field. Meaning prompts use the
+  // active locale's text when supplied, while the original `en` field stays intact.
+  const valueOf = (c: FlashcardWithMeta) =>
+    field === "en" && localizeMeaning ? localizeMeaning(c) : c[field];
+  const correct = valueOf(card);
   const sameWord = deKey(card);
   // Never offer a distractor that is itself a valid meaning of the prompt word
   // (e.g. "the (masculine)" when the prompt "der" is tagged as a relative pronoun).
   const eligible = pool.filter(
-    (c) => c.id !== card.id && c[field] !== correct && deKey(c) !== sameWord,
+    (c) => c.id !== card.id && valueOf(c) !== correct && deKey(c) !== sameWord,
   );
   const uniqueFrom = (cards: FlashcardWithMeta[]) =>
-    Array.from(new Set(cards.map((c) => c[field])));
+    Array.from(new Set(cards.map((c) => valueOf(c))));
   // Prefer distractors of the same word type (number↔number, noun↔noun, …) so the
   // options genuinely compete instead of being ruled out by category — a "seven"
   // prompt shouldn't offer "Hello / to drive / the" as its only alternatives.

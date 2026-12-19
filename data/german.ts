@@ -1,9 +1,12 @@
 // Self-contained German A1 learning data for Deutsch Start.
 // The A1 course mirrors the Learn German Original A1 sequence (65 lessons).
 
+import { lessonId } from "./ids";
+
 export type GermanLevel = "A1" | "A2" | "B1";
 
 export type Lesson = {
+  id: string;
   level: GermanLevel;
   number: number;
   title: string;
@@ -11,7 +14,7 @@ export type Lesson = {
   vocabulary: string;
 };
 
-type RawLesson = Omit<Lesson, "level">;
+type RawLesson = Omit<Lesson, "id" | "level">;
 
 export type Unit = {
   id: string;
@@ -142,7 +145,10 @@ const a1Raw: RawLesson[] = [
   { number: 65, title: "Buying a train ticket", grammar: "Travel questions, destinations and modal requests", vocabulary: "Ticket, platform, change, departure, arrival and return" },
 ];
 
-const tag = (arr: RawLesson[], level: GermanLevel): Lesson[] => arr.map((l) => ({ ...l, level }));
+const tag = (arr: RawLesson[], level: GermanLevel): Lesson[] =>
+  arr.map((l) => ({ ...l, level, id: lessonId(level, l.number) }));
+
+export { lessonId };
 
 // A2 course (Learn German Original) — 50 lessons, grammar-sequenced.
 const a2Raw: RawLesson[] = [

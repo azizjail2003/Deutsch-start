@@ -3,6 +3,7 @@
 import { Volume1, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { playEffect } from "@/lib/practice";
+import { useI18n } from "@/lib/i18n/context";
 
 export default function SoundControl({ sound, volume, onToggle, onVolume, inline = false }: {
   sound: boolean;
@@ -11,6 +12,7 @@ export default function SoundControl({ sound, volume, onToggle, onVolume, inline
   onVolume: (v: number) => void;
   inline?: boolean;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -32,11 +34,11 @@ export default function SoundControl({ sound, volume, onToggle, onVolume, inline
         className="sound-row-toggle"
         onClick={() => { onToggle(); if (muted) playEffect("achievement"); }}
       >
-        {muted ? <VolumeX size={16} /> : <Volume2 size={16} />} {sound ? "Sound on" : "Muted"}
+        {muted ? <VolumeX size={16} /> : <Volume2 size={16} />} {sound ? t("sound.soundOn") : t("sound.muted")}
       </button>
       <input
         type="range" min={0} max={100} value={Math.round(volume * 100)}
-        className="volume-range" aria-label="Sound volume"
+        className="volume-range" aria-label={t("sound.volumeLabel")}
         onChange={(e) => onVolume(Number(e.target.value) / 100)}
         onPointerUp={() => playEffect("correct")}
       />
@@ -49,9 +51,9 @@ export default function SoundControl({ sound, volume, onToggle, onVolume, inline
     <div className="sound-pop" ref={ref}>
       <button
         className={`icon-button ${open ? "active" : ""}`}
-        aria-label="Sound settings"
+        aria-label={t("sound.settingsLabel")}
         aria-expanded={open}
-        title="Sound"
+        title={t("sound.title")}
         onClick={() => setOpen((o) => !o)}
       >
         <Icon size={18} />
