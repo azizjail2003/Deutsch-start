@@ -10,6 +10,8 @@
 // Card order roughly follows how a word is introduced in the lesson, so a
 // learner who has watched Lektion 1–N practises only those words.
 
+import { lessonId } from "./ids";
+
 export type CardType =
   | "noun"
   | "verb"
@@ -38,13 +40,14 @@ export type Flashcard = {
 export type GermanLevel = "A1" | "A2" | "B1";
 
 export type LessonDeck = {
+  id: string; // Stable lesson id, e.g. "a1-lesson-001".
   level: GermanLevel;
   lesson: number; // Lesson number within its level.
   title: string; // Mirrors the lesson title.
   cards: Flashcard[];
 };
 
-type RawDeck = Omit<LessonDeck, "level">;
+type RawDeck = Omit<LessonDeck, "id" | "level">;
 
 const a1Decks: RawDeck[] = [
   {
@@ -2364,7 +2367,7 @@ const b1Decks: RawDeck[] = [
 ];
 
 const withLevel = (decks: RawDeck[], level: GermanLevel): LessonDeck[] =>
-  decks.map((deck) => ({ ...deck, level }));
+  decks.map((deck) => ({ ...deck, level, id: lessonId(level, deck.lesson) }));
 
 // Ordered A1 → A2 → B1; a deck's position in this list is its curriculum index.
 export const lessonDecks: LessonDeck[] = [
@@ -2377,6 +2380,7 @@ export type FlashcardWithMeta = Flashcard & {
   id: string;
   level: GermanLevel;
   lesson: number;
+  lessonId: string;
   lessonTitle: string;
   deckIndex: number; // 1-based position in the full curriculum order
 };
@@ -2388,6 +2392,7 @@ export const allCards: FlashcardWithMeta[] = lessonDecks.flatMap((deck, di) =>
     id: `${deck.level}-${deck.lesson}-${index}`,
     level: deck.level,
     lesson: deck.lesson,
+    lessonId: deck.id,
     lessonTitle: deck.title,
     deckIndex: di + 1,
   }))

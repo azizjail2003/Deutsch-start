@@ -117,6 +117,7 @@ export function buildConjugationCards(unlocked: FlashcardWithMeta[]): FlashcardW
         conj: { infinitive: verb.infinitive, person, en: verb.en, hint: verb.hint },
         level: ref.level,
         lesson: ref.lesson,
+        lessonId: ref.lessonId,
         lessonTitle: ref.lessonTitle,
         deckIndex: ref.deckIndex,
       });
